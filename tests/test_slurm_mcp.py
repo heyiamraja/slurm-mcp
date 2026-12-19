@@ -3,6 +3,7 @@ import os
 import pwd
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -75,11 +76,13 @@ class BackendTests(unittest.TestCase):
             self.slurm.partitions()
         self.assertNotIn("SECRET", str(err.exception))
 
-    def test_throttles_repeated_calls(self):
+    def test_spaces_out_repeated_calls(self):
         self.command("sinfo", "printf ok")
-        self.slurm.partitions()
-        with self.assertRaisesRegex(SlurmError, "one second"):
+        with patch("slurm_mcp.backend.QUERY_INTERVAL", 0.3):
             self.slurm.partitions()
+            finished = time.monotonic()
+            self.assertEqual(self.slurm.partitions()["output"], "ok")
+        self.assertGreaterEqual(time.monotonic() - finished, 0.3)
 
     def test_drops_inherited_slurm_overrides(self):
         self.command("squeue", "printf '%s' \"${SQUEUE_USERS-unset}\"")
@@ -107,6 +110,10 @@ class BackendTests(unittest.TestCase):
                     self.assertFalse(result.isError, result)
                     self.assertIn(f"--user={expected_user}", result.structuredContent["output"])
                     self.assertIn("--states=PENDING", result.structuredContent["output"])
+                    # A second call straight after the first must succeed, not be refused.
+                    again = await client.call_tool("get_my_jobs", {})
+                    self.assertFalse(again.isError, again)
+                    self.assertIn("--states=PENDING,RUNNING", again.structuredContent["output"])
                     invalid = await client.call_tool("get_job_accounting", {"job_id": "--allusers"})
                     self.assertTrue(invalid.isError)
         asyncio.run(asyncio.wait_for(check(), 15))
