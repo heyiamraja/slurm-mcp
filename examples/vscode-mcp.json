@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "slurm-hpc": {
+      "type": "stdio",
+      "command": "/absolute/path/to/slurm-mcp/.venv/bin/slurm-mcp"
+    }
+  }
+}
