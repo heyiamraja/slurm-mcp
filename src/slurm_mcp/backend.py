@@ -57,8 +57,11 @@ class Slurm:
             env["SLURM_CONF"] = conf
 
         with self._lock:
-            if time.monotonic() - self._last_query < QUERY_INTERVAL:
-                raise SlurmError("Wait one second between Slurm queries")
+            # Space queries out rather than rejecting them: clients often issue
+            # several tool calls back to back, and a refusal looks like a failure.
+            wait = QUERY_INTERVAL - (time.monotonic() - self._last_query)
+            if wait > 0:
+                time.sleep(wait)
             try:
                 return self._run(command, args, env)
             finally:
